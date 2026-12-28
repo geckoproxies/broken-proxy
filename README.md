@@ -74,9 +74,31 @@ About axios: with `hang` and `drop` on an https URL, `timeout: 2500` produced no
 | slow | 0, 200 | 200 | 200 | 200 | 200 |
 | login (right password) | 0, 200 | 200 | 200 | 200 | 200 |
 
+### More clients, https URL
+
+Tested on 29 December 2026 with a client timeout of 30 seconds, and with `--require-login` for Git, Java `HttpClient` and C#: they ask once without a login first.
+
+| Client | drop | hang |
+|---|---|---|
+| Git 2.56.1 | `Proxy CONNECT aborted` | no timeout of its own, still waiting after 60 s |
+| aiohttp 3.14.5 | `ServerDisconnectedError` | `TimeoutError` |
+| Java 25 `HttpClient` | `IOException`, `HTTP/1.1 header parser received no bytes` | `HttpConnectTimeoutException` |
+| Java OkHttp 5.5.1 | `IOException`, `unexpected end of stream` | `SocketTimeoutException` |
+| Go 1.27.5 | `unexpected EOF` | `context deadline exceeded (Client.Timeout exceeded while awaiting headers)` |
+| .NET 10 `HttpClient` | `HttpRequestException`, `The response ended prematurely` | `TaskCanceledException` |
+| Ruby 4.1.0 `Net::HTTP` | `EOFError` | `Net::ReadTimeout` |
+| Rust reqwest 0.13.5 | `TunnelUnexpectedEof` | `TimedOut` |
+| **Node.js 24.19 `fetch` with `--use-env-proxy`** | **no error, connects again without end** | `TimeoutError` (from `AbortSignal.timeout`) |
+
+The last line is worth a look if you use `NODE_USE_ENV_PROXY=1` or `--use-env-proxy`. With `drop`, one `fetch` opened 225,132 connections in 90 seconds on one computer. `AbortSignal.timeout()` ended the request, but new connections kept coming until the process was closed. `https.get` in the same Node.js version and `ProxyAgent` or `EnvHttpProxyAgent` from the undici 8.14.1 package tried once and reported an error. Try it yourself, and stop it with Ctrl+C:
+
+```
+HTTPS_PROXY=http://drop:x@127.0.0.1:8899 node --use-env-proxy -e "fetch('https://example.com')"
+```
+
 ### Retries and reuse
 
-With the settings above, every client sent one request to each failing mode: none retried by itself.
+With the settings above, the clients of the first two tables sent one request to each failing mode: none retried by itself.
 
 Two requests in a row with `ok`, connections opened to the proxy:
 
